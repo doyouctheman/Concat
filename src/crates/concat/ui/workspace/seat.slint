@@ -446,6 +446,8 @@ export component Seat inherits Rectangle {
             tracks: Editor.tracks;
             clips: Editor.clips;
             key-marks: Editor.key-marks;
+            markers: Editor.markers;
+            renaming-marker: Editor.renaming-marker;
             tool: Editor.tool;
             snap: Editor.snap;
             playhead-snap: Editor.playhead-snap;
@@ -509,6 +511,10 @@ export component Seat inherits Rectangle {
             floor-pressed => { Editor.blur(); }
             key-mark-moved(from, to) => { Editor.key-mark-moved(from, to); }
             key-mark-opened => { Editor.key-mark-opened(); }
+            marker-moved(id, to) => { Editor.marker-moved(id, to); }
+            marker-opened(id) => { Editor.marker-opened(id); }
+            marker-renamed(id, name) => { Editor.marker-renamed(id, name); }
+            marker-context(id) => { Editor.marker-context(id); }
             scrubbed(seconds) => {
                 Editor.blur();
                 Editor.scrubbed(seconds);

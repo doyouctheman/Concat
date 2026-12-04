@@ -331,12 +331,14 @@ impl Studio {
             .into_iter()
             .flat_map(|(_, item)| [doc_view::start_s(item) as f32, doc_view::end_s(item) as f32]);
         let beats = self.timeline_beats().into_iter().map(|beat| beat as f32);
+        let markers = self.timeline_markers().into_iter().map(|at| at as f32);
         scrub_lands(
             time,
             PLAYHEAD_PULL_PIXELS * self.lanes.seconds_per_pixel,
             std::iter::once(0.0)
                 .chain(edges)
                 .chain(beats)
+                .chain(markers)
                 .chain(self.key_marks()),
             self.prefs
                 .playhead_step()
@@ -370,6 +372,10 @@ impl Studio {
         // The song's beats, so a cut lands on the beat.
         for beat in self.timeline_beats() {
             consider(beat as f32);
+        }
+        // The timeline's markers, which is what they are for.
+        for at in self.timeline_markers() {
+            consider(at as f32);
         }
         best
     }

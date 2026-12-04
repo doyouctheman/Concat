@@ -46,6 +46,7 @@ mod clips;
 pub mod consolidation;
 mod heard;
 mod look;
+mod markers;
 mod place;
 mod project;
 mod speed;
@@ -58,8 +59,9 @@ use crate::document::{ChangeSet, Commit, Document, Draft, Origin, Rejected};
 use crate::id::{AnyId, MintError, RawId, TypedId, Writer};
 use crate::model::{
     Background, BeatMarks, CaptionLook, Color, ColorRange, Cover, Crop, CutIn, Cutout, Ease,
-    Effect, Frame, Item, ItemId, LaneId, Mask, MaskId, Media, MediaId, Model, Motion, SequenceId,
-    ShapeStyle, Speed, SpeedPoint, Stabilize, Stroke, TimedWord, Title, Violation, VoiceMix,
+    Effect, Frame, Item, ItemId, LaneId, MarkerId, Mask, MaskId, Media, MediaId, Model, Motion,
+    SequenceId, ShapeStyle, Speed, SpeedPoint, Stabilize, Stroke, TimedWord, Title, Violation,
+    VoiceMix,
 };
 use crate::table::TableError;
 use crate::time::{Tick, TickDur, TickLen};
@@ -921,6 +923,46 @@ pub enum Command {
         index: usize,
     },
 
+    // ----- Markers -----
+    /// `addMarker`: a marker on the sequence showing, at a place on its
+    /// time and under a name, blank for none. A place before zero is
+    /// zero. Answers with the marker.
+    AddMarker {
+        /// Where it goes.
+        at: Tick,
+        /// What it says; trimmed, and may be blank.
+        name: String,
+    },
+    /// `moveMarker`: a marker to another place on its sequence's time. A
+    /// place before zero is zero.
+    MoveMarker {
+        /// The marker.
+        marker: MarkerId,
+        /// Where it goes.
+        at: Tick,
+    },
+    /// `renameMarker`: what a marker says, trimmed; a blank name leaves
+    /// it unnamed.
+    RenameMarker {
+        /// The marker.
+        marker: MarkerId,
+        /// The name.
+        name: String,
+    },
+    /// `setMarkerColor`: a marker's colour, none for the window's own.
+    SetMarkerColor {
+        /// The marker.
+        marker: MarkerId,
+        /// The colour.
+        color: Option<Color>,
+    },
+    /// `removeMarkers`: markers, wherever they are held. An id the
+    /// document does not hold is nothing.
+    RemoveMarkers {
+        /// The markers.
+        markers: Vec<MarkerId>,
+    },
+
     // ----- The project -----
     /// `setCover`: the project's cover; none for a frame early in the
     /// edit. A frame before zero is zero.
@@ -1024,6 +1066,14 @@ impl Command {
             Command::RenameTimeline { .. } => "Rename timeline",
             Command::SelectTimeline { .. } => "Switch timeline",
             Command::MoveTimeline { .. } => "Move tab",
+            Command::AddMarker { .. } => "Add marker",
+            Command::MoveMarker { .. } => "Move marker",
+            Command::RenameMarker { .. } => "Rename marker",
+            Command::SetMarkerColor { .. } => "Colour marker",
+            Command::RemoveMarkers { markers } => match markers.as_slice() {
+                [_] => "Remove marker",
+                _ => "Remove markers",
+            },
             Command::SetCover { .. } => "Set cover",
             Command::AddFont { .. } => "Add font",
             Command::RemoveFont { .. } => "Remove font",
@@ -1442,6 +1492,15 @@ impl Ed<'_> {
             }
             C::SelectTimeline { sequence } => self.select_timeline(*sequence),
             C::MoveTimeline { sequence, index } => self.move_timeline(*sequence, *index),
+            C::AddMarker { at, name } => {
+                let marker = self.add_marker(*at, name)?;
+                self.out.created = Some(marker.any());
+                Ok(())
+            }
+            C::MoveMarker { marker, at } => self.move_marker(*marker, *at),
+            C::RenameMarker { marker, name } => self.rename_marker(*marker, name),
+            C::SetMarkerColor { marker, color } => self.set_marker_color(*marker, *color),
+            C::RemoveMarkers { markers } => self.remove_markers(markers),
             C::SetCover { cover } => {
                 let cover = cover.clone().map(|cover| match cover {
                     Cover::Frame { into } if into < TickDur::ZERO => Cover::Frame {

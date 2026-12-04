@@ -317,6 +317,24 @@ export global Keyframes {
     }
 }
 
+/// One marker on the timeline's own time, as the ruler draws it: a place
+/// a person named, to cut to and line other things up with. A clip's own
+/// markers are another matter and are not these.
+export struct MarkerData {
+    /// Its id, as the commands name it by.
+    id: string,
+    /// Seconds from the start of the timeline.
+    at: float,
+    /// What it says; empty for an unnamed marker, which draws its line
+    /// without a label.
+    name: string,
+    /// Its own colour, where it has one; `own-colour` says whether it
+    /// does, and the ruler uses the window's accent where it does not.
+    colour: color,
+    /// It has no colour of its own.
+    own-colour: bool,
+}
+
 /// One background, as a panel shows it: the timeline's, or the selected
 /// clip's own over it.
 export struct BackdropData {

@@ -17,9 +17,9 @@ import { DockDivider, DockSide, SeatBox } from "dock.slint";
 import { PaneKind } from "workspace/pane-switcher.slint";
 import { MenuItemData } from "primitives/context-menu.slint";
 import {
-    ClipData, ClipField, ClipTextField, DropData, SelectedClipData, SelectedTransitionData,
-    StageGuideData, StageItemData, TimelineTabData, TimelineTool, TrackData,
-    TrackSize,
+    ClipData, ClipField, ClipTextField, DropData, MarkerData, SelectedClipData,
+    SelectedTransitionData, StageGuideData, StageItemData, TimelineTabData, TimelineTool,
+    TrackData, TrackSize,
 } from "timeline/model.slint";
 
 // Everything the four editor views read and everything they report, in one
@@ -423,6 +423,11 @@ export global Editor {
     /// The selected clip's keys, as instants on the timeline: the ruler's
     /// diamonds. Empty unless exactly one clip is selected.
     in-out property <[float]> key-marks;
+    /// The timeline's own markers, in time order; see `MarkerData`.
+    in-out property <[MarkerData]> markers;
+    /// The marker the menu's Rename asked for, which opens its field;
+    /// empty while none was asked for.
+    in-out property <string> renaming-marker;
     in-out property <float> frame-rate;
     in-out property <float> scroll-left;
     in-out property <float> seconds-per-pixel;
@@ -514,6 +519,14 @@ export global Editor {
     /// A ruler diamond was clicked: the Keyframes pane comes up if it is
     /// not in the workspace (#490).
     callback key-mark-opened();
+    /// A marker dragged along the ruler, by id, to a place in seconds.
+    callback marker-moved(id: string, to: float);
+    /// A marker clicked: the playhead goes to it.
+    callback marker-opened(id: string);
+    /// A marker renamed in place on the ruler.
+    callback marker-renamed(id: string, name: string);
+    /// Right-click on a marker; the menu is filled as `clip-context`'s is.
+    callback marker-context(id: string);
     callback clip-pressed(id: string, additive: bool, edge: int);
     /// Save Video Frame As, from the picture's right-click menu: the
     /// frame at the playhead, at the output's size, as a PNG.

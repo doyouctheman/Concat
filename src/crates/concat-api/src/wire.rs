@@ -2187,6 +2187,28 @@ pub enum Command {
         timeline_id: String,
         index: usize,
     },
+    AddMarker {
+        time: f64,
+        #[serde(default)]
+        name: String,
+    },
+    MoveMarker {
+        marker_id: String,
+        time: f64,
+    },
+    RenameMarker {
+        marker_id: String,
+        name: String,
+    },
+    SetMarkerColor {
+        marker_id: String,
+        /// A hex colour, or empty for the window's own.
+        #[serde(default)]
+        color: String,
+    },
+    RemoveMarkers {
+        marker_ids: Vec<String>,
+    },
     SetCover {
         #[serde(default)]
         cover: Option<Cover>,
@@ -3143,6 +3165,25 @@ pub fn to_doc(model: &Model, command: &Command) -> Result<doc::Command, String> 
         W::MoveTimeline { timeline_id, index } => D::MoveTimeline {
             sequence: id(timeline_id)?,
             index: *index,
+        },
+        W::AddMarker { time, name } => D::AddMarker {
+            at: place(*time, "time")?,
+            name: name.clone(),
+        },
+        W::MoveMarker { marker_id, time } => D::MoveMarker {
+            marker: id(marker_id)?,
+            at: place(*time, "time")?,
+        },
+        W::RenameMarker { marker_id, name } => D::RenameMarker {
+            marker: id(marker_id)?,
+            name: name.clone(),
+        },
+        W::SetMarkerColor { marker_id, color } => D::SetMarkerColor {
+            marker: id(marker_id)?,
+            color: colour_or_none(color)?,
+        },
+        W::RemoveMarkers { marker_ids } => D::RemoveMarkers {
+            markers: ids(marker_ids)?,
         },
         W::SetCover { cover } => D::SetCover {
             cover: match cover {

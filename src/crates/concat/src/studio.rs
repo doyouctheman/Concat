@@ -78,6 +78,7 @@ mod gestures;
 mod inspector;
 mod keyboard;
 mod keyframes;
+mod markers;
 mod menus;
 #[cfg(test)]
 mod merge_words_tests;
@@ -819,6 +820,8 @@ pub struct Models {
     pub key_editor_rows: Rc<VecModel<KeyRowData>>,
     /// The ruler's diamonds; see `Studio::key_marks`.
     pub key_marks: Rc<VecModel<f32>>,
+    /// The ruler's markers; see `Studio::marker_rows`.
+    pub markers: Rc<VecModel<MarkerData>>,
     pub library_views: Rc<VecModel<LibraryViewData>>,
     pub menu: Rc<VecModel<MenuItemData>>,
     pub bar: Rc<VecModel<MenuItemData>>,
@@ -911,6 +914,7 @@ impl Models {
             key_rows: Rc::new(VecModel::default()),
             key_editor_rows: Rc::new(VecModel::default()),
             key_marks: Rc::new(VecModel::default()),
+            markers: Rc::new(VecModel::default()),
             library_views: Rc::new(VecModel::default()),
             menu: Rc::new(VecModel::default()),
             bar: Rc::new(VecModel::default()),
@@ -1147,6 +1151,12 @@ pub struct Studio {
     /// The media the bin's menu was opened on, when it was the bin's menu
     /// and not a clip's: the two share one set of rows and one token.
     pub menu_media: Option<String>,
+    /// The marker the ruler's menu was opened on, when it was a marker's;
+    /// it shares the rows and the token with the other two.
+    pub menu_marker: Option<String>,
+    /// The marker the menu's Rename asked for: the ruler opens its field
+    /// on this one, and the rename that comes back clears it.
+    pub renaming_marker: Option<String>,
     pub menu_token: i32,
     /// The run of one kind of continuous message being folded into one
     /// line of the activity trail; see `note_activity`.
@@ -2053,6 +2063,11 @@ fn command_kind(command: &Command) -> &'static str {
         Command::RenameTimeline { .. } => "Rename timeline",
         Command::SelectTimeline { .. } => "Switch timeline",
         Command::MoveTimeline { .. } => "Reorder timelines",
+        Command::AddMarker { .. } => "Add marker",
+        Command::MoveMarker { .. } => "Move marker",
+        Command::RenameMarker { .. } => "Rename marker",
+        Command::SetMarkerColor { .. } => "Colour marker",
+        Command::RemoveMarkers { .. } => "Remove markers",
         Command::AddFont { .. } => "Add font",
         Command::RemoveFont { .. } => "Remove font",
         Command::UpdateMediaPath { .. } => "Relink media",
@@ -3000,6 +3015,8 @@ impl Studio {
             menu_bar_token: 0,
             menu_target: None,
             menu_media: None,
+            menu_marker: None,
+            renaming_marker: None,
             menu_token: 0,
             activity_burst: None,
             toast: ToastState::default(),

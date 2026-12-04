@@ -2144,9 +2144,12 @@ impl Studio {
         }
     }
 
-    /// The right-click menu: the bin card's when it was opened on one,
-    /// else the clip's.
+    /// The right-click menu: the marker's or the bin card's when it was
+    /// opened on one, else the clip's.
     pub(super) fn menu(&self) -> Vec<MenuItemData> {
+        if let Some(id) = self.menu_marker.as_deref() {
+            return self.marker_menu_rows(id);
+        }
         if let Some(id) = self.menu_media.as_deref() {
             return self.media_menu(id);
         }
@@ -2710,6 +2713,14 @@ impl Studio {
                     checked: doc_view::sequence(self.doc())
                         .is_some_and(|sequence| sequence.linkage),
                 },
+                rule(),
+                row(
+                    "add-marker",
+                    t("markers.add"),
+                    Glyph::Plus,
+                    &keymap::label(&self.prefs, "add-marker"),
+                    true,
+                ),
             ],
             2 => vec![
                 row(

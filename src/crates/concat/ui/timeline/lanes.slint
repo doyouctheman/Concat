@@ -3,9 +3,9 @@
 
 import { Wave } from "../primitives/wave.slint";
 import { Theme } from "../theme/theme.slint";
-import { Fmt, Payload } from "../util.slint";
+import { Fmt, Focus, Payload } from "../util.slint";
 import { Glyph, Icon } from "../icons.slint";
-import { ClipData, ClipKind, DropData, TimelineTool, TrackData } from "model.slint";
+import { ClipData, ClipKind, DropData, MarkerData, TimelineTool, TrackData } from "model.slint";
 import { ContextMenu, MenuItemData } from "../primitives/context-menu.slint";
 
 // The lanes: the ruler, the banded track stack, the clips on it, the playhead
@@ -1238,6 +1238,11 @@ export component Lanes inherits Rectangle {
     in property <float> playhead;
     /// The selected clip's keys as instants; see `Editor.key-marks`.
     in property <[float]> key-marks;
+    /// The timeline's own markers; see `Editor.markers`.
+    in property <[MarkerData]> markers;
+    /// The marker whose name the menu asked to change; see
+    /// `Editor.renaming-marker`.
+    in property <string> renaming-marker;
     in property <float> frame-rate: 30;
     /// Seconds at the left edge of the lanes.
     in property <float> scroll-left;
@@ -1266,6 +1271,10 @@ export component Lanes inherits Rectangle {
     callback key-mark-moved(from: float, to: float);
     /// A ruler diamond was clicked: the Keyframes pane, if it is not up.
     callback key-mark-opened();
+    callback marker-moved(id: string, to: float);
+    callback marker-opened(id: string);
+    callback marker-renamed(id: string, name: string);
+    callback marker-context(id: string);
     /// The preview axis: the pointer is over the lanes at this instant,
     /// and then - a beat after it last was - it is not.
     callback hovered(seconds: float);
@@ -1871,6 +1880,159 @@ export component Lanes inherits Rectangle {
                     }
                 }
             }
+        }
+
+        // Each marker's hairline down the lanes, faint and taking no
+        // pointer of its own: a cut can be lined up with a marker by eye
+        // as well as by the snap. Before the chips, so a chip is never
+        // drawn under its own line.
+        for marker in root.markers: Rectangle {
+            x: root.at(marker.at);
+            y: root.ruler-height;
+            width: 1px;
+            height: parent.height - root.ruler-height;
+            background: marker.own-colour ? Theme.accent : marker.colour;
+            opacity: 0.35;
+        }
+
+        // The timeline's own markers: a chip at the ruler's head wearing
+        // the marker's name, clicked to go to it, dragged to move it and
+        // double-clicked to rename it. Under the key diamonds, which are
+        // about the clip in hand and win the ruler's floor where the two
+        // meet.
+        for marker in root.markers: flag := TouchArea {
+            property <float> drag-to: marker.at;
+            property <bool> dragging;
+            property <float> shown-at: self.dragging ? self.drag-to : marker.at;
+            /// A double click here opens the field; the menu's Rename
+            /// opens it from the other side, by naming the marker. The
+            /// first is this flag, assigned and never bound, and the
+            /// second is `renaming-marker`.
+            property <bool> renaming-here;
+            property <bool> renaming:
+                self.renaming-here || marker.id == root.renaming-marker;
+            /// The chip is as wide as its name, within reason; an unnamed
+            /// marker is the stem alone, still wide enough to hit. Measured
+            /// on a Text of its own: sizing the chip from the label the
+            /// chip sizes would be a binding loop.
+            property <length> chip: Math.max(10px,
+                Math.min(160px, measure.preferred-width + 12px));
+
+            x: root.at(self.shown-at);
+            y: 0;
+            width: self.chip;
+            height: root.ruler-height;
+            mouse-cursor: pointer;
+            // Out of the way while the name is being typed, so the field
+            // below takes the clicks that place the caret.
+            enabled: !self.renaming;
+
+            measure := Text {
+                visible: false;
+                text: marker.name;
+                font-size: 10px;
+                font-weight: 600;
+            }
+
+            Rectangle {
+                x: 0;
+                y: 2px;
+                width: parent.width;
+                height: parent.height - 4px;
+                background: marker.own-colour ? Theme.accent : marker.colour;
+                opacity: flag.has-hover || flag.dragging ? 1.0 : 0.85;
+                border-radius: 3px;
+                // Squared off against its own stem, so the chip reads as
+                // hanging from the instant rather than centred on it.
+                border-top-left-radius: 0;
+                border-bottom-left-radius: 0;
+
+                Text {
+                    x: 6px;
+                    width: parent.width - 8px;
+                    height: parent.height;
+                    text: marker.name;
+                    color: Theme.ruler;
+                    font-size: 10px;
+                    font-weight: 600;
+                    overflow: elide;
+                    visible: !flag.renaming;
+                    vertical-alignment: center;
+                }
+
+                // Renamed in place on a double click, committed on blur:
+                // the rule every rename-in-place in this app follows.
+                if flag.renaming: TextInput {
+                    x: 5px;
+                    y: (parent.height - self.height) / 2;
+                    width: parent.width - 10px;
+                    height: self.preferred-height;
+                    text: marker.name;
+                    color: Theme.ruler;
+                    font-size: 10px;
+                    font-weight: 600;
+                    single-line: true;
+                    selection-background-color: Theme.accent;
+                    selection-foreground-color: Theme.on-accent;
+
+                    init => {
+                        self.focus();
+                        self.select-all();
+                    }
+
+                    changed has-focus => {
+                        if (!self.has-focus && flag.renaming) {
+                            flag.renaming-here = false;
+                            root.marker-renamed(marker.id, self.text);
+                        }
+                    }
+
+                    accepted => {
+                        Focus.release();
+                    }
+
+                    key-pressed(event) => {
+                        if (event.text == Key.Escape) {
+                            self.text = marker.name;
+                            Focus.release();
+                            return EventResult.accept;
+                        }
+                        return EventResult.reject;
+                    }
+                }
+            }
+
+            moved => {
+                if (self.pressed) {
+                    self.dragging = true;
+                    self.drag-to = Math.max(0,
+                        root.seconds-at(root.at(marker.at) + self.mouse-x - self.pressed-x));
+                }
+            }
+            pointer-event(event) => {
+                // The right button opens the menu and nothing else, as it
+                // does on a clip: on the release, and the pointer is read
+                // before the round trip that fills the rows, since by the
+                // time they come back it may have moved.
+                if (event.button == PointerEventButton.right) {
+                    if (event.kind == PointerEventKind.up) {
+                        menu.request-x = self.x + self.mouse-x;
+                        menu.request-y = self.y + self.mouse-y;
+                        root.asked = true;
+                        root.marker-context(marker.id);
+                    }
+                    return;
+                }
+                if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
+                    if (self.dragging && Math.abs(self.drag-to - marker.at) > 0.0005) {
+                        root.marker-moved(marker.id, self.drag-to);
+                    } else if (event.kind == PointerEventKind.up && !self.renaming) {
+                        root.marker-opened(marker.id);
+                    }
+                    self.dragging = false;
+                }
+            }
+            double-clicked => { self.renaming-here = true; }
         }
 
         // The selected clip's keys, as diamonds on the ruler's floor:

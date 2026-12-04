@@ -11,9 +11,10 @@ use concat_doc::commands::{
 };
 use concat_doc::model::{
     Background, BeatMarks, CaptionLook, Color, ColorRange, Content, Cover, Crop, Cutout,
-    CutoutMode, Ease, Effect, EffectId, Frame, Item, ItemId, LaneId, LinkKind, Mask, MaskId, Media,
-    MediaId, MediaKind, Model, Motion, Move, SequenceId, ShapeStyle, Size, SpeedGraph, SpeedPoint,
-    Stabilize, Stroke, Subject, Take, TimeCurve, TimeMap, Title, VoiceKind, VoiceMix,
+    CutoutMode, Ease, Effect, EffectId, Frame, Item, ItemId, LaneId, LinkKind, Marker, MarkerId,
+    Mask, MaskId, Media, MediaId, MediaKind, Model, Motion, Move, SequenceId, ShapeStyle, Size,
+    SpeedGraph, SpeedPoint, Stabilize, Stroke, Subject, Take, TimeCurve, TimeMap, Title, VoiceKind,
+    VoiceMix,
 };
 use concat_doc::{
     Budget, Document, Entry as Step, History, Origin, TICKS_PER_SECOND, Tick, TickDur, TickLen,
@@ -2463,4 +2464,163 @@ fn labels_are_plain_words() {
         .label(),
         "Split clip"
     );
+}
+
+fn markers(h: &Hist) -> Vec<Marker> {
+    m(h).sequences
+        .get(showing(h))
+        .unwrap()
+        .markers
+        .iter()
+        .filter_map(|entry| entry.known().cloned())
+        .collect()
+}
+
+#[test]
+fn markers_are_kept_in_time_order() {
+    let mut h = project();
+    let second: MarkerId = created(&exec(
+        &mut h,
+        Command::AddMarker {
+            at: secs(2.0),
+            name: "  chorus  ".into(),
+        },
+    ));
+    let first: MarkerId = created(&exec(
+        &mut h,
+        Command::AddMarker {
+            at: secs(1.0),
+            name: String::new(),
+        },
+    ));
+    let held = markers(&h);
+    let names: Vec<&str> = held.iter().map(|m| m.name.as_str()).collect();
+    assert_eq!(names, ["", "chorus"], "the earlier marker comes first");
+    assert_eq!(markers(&h)[0].id, first);
+    assert_eq!(markers(&h)[1].at, secs(2.0));
+
+    // Moved past the other, it changes places with it.
+    exec(
+        &mut h,
+        Command::MoveMarker {
+            marker: first,
+            at: secs(3.0),
+        },
+    );
+    assert_eq!(
+        markers(&h).iter().map(|m| m.id).collect::<Vec<_>>(),
+        [second, first]
+    );
+}
+
+#[test]
+fn a_marker_is_named_coloured_and_taken_off() {
+    let mut h = project();
+    let marker: MarkerId = created(&exec(
+        &mut h,
+        Command::AddMarker {
+            at: secs(1.0),
+            name: "drop".into(),
+        },
+    ));
+    assert_eq!(markers(&h)[0].color, None, "the window's own colour");
+
+    exec(
+        &mut h,
+        Command::RenameMarker {
+            marker,
+            name: " sync point ".into(),
+        },
+    );
+    assert_eq!(markers(&h)[0].name, "sync point");
+
+    let red = Color {
+        r: 255,
+        g: 0,
+        b: 0,
+        a: 255,
+    };
+    exec(
+        &mut h,
+        Command::SetMarkerColor {
+            marker,
+            color: Some(red),
+        },
+    );
+    assert_eq!(markers(&h)[0].color, Some(red));
+
+    // A blank name leaves it unnamed rather than refusing the edit.
+    exec(
+        &mut h,
+        Command::RenameMarker {
+            marker,
+            name: "   ".into(),
+        },
+    );
+    assert_eq!(markers(&h)[0].name, "");
+
+    exec(
+        &mut h,
+        Command::RemoveMarkers {
+            markers: vec![marker],
+        },
+    );
+    assert!(markers(&h).is_empty());
+}
+
+#[test]
+fn a_marker_before_zero_is_at_zero() {
+    let mut h = project();
+    let marker: MarkerId = created(&exec(
+        &mut h,
+        Command::AddMarker {
+            at: secs(-1.0),
+            name: String::new(),
+        },
+    ));
+    assert_eq!(markers(&h)[0].at, Tick::ZERO);
+    exec(
+        &mut h,
+        Command::MoveMarker {
+            marker,
+            at: Tick::new(-1),
+        },
+    );
+    assert_eq!(markers(&h)[0].at, Tick::ZERO);
+}
+
+#[test]
+fn a_marker_the_document_does_not_hold_is_nothing() {
+    let mut h = project();
+    exec(
+        &mut h,
+        Command::AddMarker {
+            at: secs(1.0),
+            name: "keep".into(),
+        },
+    );
+    let revision = h.current().revision();
+    let stranger: MarkerId = placeholder();
+    for command in [
+        Command::MoveMarker {
+            marker: stranger,
+            at: secs(5.0),
+        },
+        Command::RenameMarker {
+            marker: stranger,
+            name: "gone".into(),
+        },
+        Command::SetMarkerColor {
+            marker: stranger,
+            color: None,
+        },
+        Command::RemoveMarkers {
+            markers: vec![stranger],
+        },
+    ] {
+        exec(&mut h, command);
+    }
+    assert_eq!(h.current().revision(), revision, "no step was recorded");
+    assert_eq!(markers(&h).len(), 1);
+    assert_eq!(markers(&h)[0].name, "keep");
 }

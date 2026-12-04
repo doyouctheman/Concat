@@ -630,6 +630,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
         ramp.set_selected(ModelRc::from(models.curve_selected.clone()));
         ramp.set_preset_names(ModelRc::from(models.preset_labels.clone()));
         editor.set_key_marks(ModelRc::from(models.key_marks.clone()));
+        editor.set_markers(ModelRc::from(models.markers.clone()));
         app.global::<Library>()
             .set_views(ModelRc::from(models.library_views.clone()));
         editor.set_menu_items(ModelRc::from(models.menu.clone()));
@@ -1327,6 +1328,18 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     editor.on_key_mark_moved(on_lanes!(|state, from: f32, to: f32| {
         state.move_keys_at(from, to);
     }));
+    editor.on_marker_moved(on_lanes!(|state, id: SharedString, to: f32| {
+        state.move_marker(&id, to);
+    }));
+    editor.on_marker_opened(on_lanes!(|state, id: SharedString| {
+        state.open_marker(&id);
+    }));
+    editor.on_marker_renamed(on_lanes!(|state, id: SharedString, name: SharedString| {
+        state.rename_marker(&id, &name);
+    }));
+    editor.on_marker_context(on_lanes!(|state, id: SharedString| {
+        state.marker_menu(&id);
+    }));
     editor.on_scrubbed(on_lanes!(|state, seconds: f32| {
         state.scrub(seconds);
     }));
@@ -1976,6 +1989,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     editor.on_clip_context(on_window!(|state, id: SharedString| {
         state.menu_token += 1;
         state.menu_media = None;
+        state.menu_marker = None;
         if state.clip(id.as_str()).is_none() {
             state.menu_target = None;
             return;
@@ -1990,12 +2004,17 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     editor.on_media_context(on_window!(|state, row: i32| {
         state.menu_token += 1;
         state.menu_target = None;
+        state.menu_marker = None;
         state.menu_media = state
             .media
             .by_row(state.doc(), row)
             .map(|card| card.id.clone());
     }));
     editor.on_menu_selected(on_window!(|state, action: SharedString| {
+        if let Some(id) = state.menu_marker.clone() {
+            state.marker_action(&id, action.as_str());
+            return;
+        }
         if let Some(id) = state.menu_media.clone() {
             state.media_action(&id, action.as_str());
             return;
@@ -2776,6 +2795,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
                                 if state.preview_full { "on" } else { "off" }
                             );
                         }
+                        "add-marker" => state.add_marker_at_playhead(),
                         "magnetic" => state.handle(Msg::Timeline(TimelineMsg::MagneticToggled)),
                         "linkage" => {
                             let on = !doc_view::sequence(state.doc())

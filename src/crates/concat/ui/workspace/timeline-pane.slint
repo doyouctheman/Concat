@@ -11,7 +11,7 @@ import { ContextMenu, MenuItemData, MenuMetrics, MenuRow } from "../primitives/c
 import { HairlineSplitter } from "splitter.slint";
 import { ThinHScrollbar, ThinScrollbar } from "../primitives/scrollbar.slint";
 import {
-    ClipData, DropData, TimelineTabData, TimelineTool, TrackData, TrackSize,
+    ClipData, DropData, MarkerData, TimelineTabData, TimelineTool, TrackData, TrackSize,
 } from "../timeline/model.slint";
 import { TimelineTabs } from "../timeline/tabs.slint";
 import { TimelineTray } from "../timeline/tray.slint";
@@ -140,6 +140,8 @@ export component TimelinePane inherits Rectangle {
     in property <[ClipData]> clips;
     in property <float> playhead;
     in property <[float]> key-marks;
+    in property <[MarkerData]> markers;
+    in property <string> renaming-marker;
     in property <float> frame-rate: 30;
     in property <float> scroll-left;
     in property <float> seconds-per-pixel: 0.05;
@@ -150,6 +152,10 @@ export component TimelinePane inherits Rectangle {
     callback scrubbed(seconds: float);
     callback key-mark-moved(from: float, to: float);
     callback key-mark-opened();
+    callback marker-moved(id: string, to: float);
+    callback marker-opened(id: string);
+    callback marker-renamed(id: string, name: string);
+    callback marker-context(id: string);
     /// A press on an empty stretch of lane; see Editor.blur.
     callback floor-pressed();
     callback clip-pressed(id: string, additive: bool, edge: int);
@@ -561,6 +567,8 @@ export component TimelinePane inherits Rectangle {
                 clips: root.clips;
                 duration-seconds: root.duration-seconds;
                 key-marks: root.key-marks;
+                markers: root.markers;
+                renaming-marker: root.renaming-marker;
                 tool: root.tool;
                 playhead: root.playhead;
                 frame-rate: root.frame-rate;
@@ -576,6 +584,10 @@ export component TimelinePane inherits Rectangle {
                 split-requested => { root.split(); }
                 key-mark-moved(from, to) => { root.key-mark-moved(from, to); }
                 key-mark-opened => { root.key-mark-opened(); }
+                marker-moved(id, to) => { root.marker-moved(id, to); }
+                marker-opened(id) => { root.marker-opened(id); }
+                marker-renamed(id, name) => { root.marker-renamed(id, name); }
+                marker-context(id) => { root.marker-context(id); }
                 hovered(seconds) => { root.hovered(seconds); }
                 hover-ended => { root.hover-ended(); }
                 floor-pressed => { root.floor-pressed(); }

@@ -26,6 +26,9 @@ impl Studio {
                 let at = self.playhead;
                 self.split_at(at, true);
             }
+            "add-marker" => self.add_marker_at_playhead(),
+            "prev-marker" => self.step_to_marker(false),
+            "next-marker" => self.step_to_marker(true),
             // B: the razor, on and off.
             "split-tool" => {
                 self.lanes.tool = if self.lanes.tool == TimelineTool::Split {

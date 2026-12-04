@@ -97,6 +97,20 @@ pub const ACTIONS: &[Action] = &[
         id: "delete",
         defaults: &["delete", "backspace"],
     },
+    // Ctrl+M for a marker at the playhead: plain M is the mute this
+    // editor already had. https://github.com/jub0t/Concat/issues/501
+    Action {
+        id: "add-marker",
+        defaults: &["ctrl+m"],
+    },
+    Action {
+        id: "prev-marker",
+        defaults: &["shift+comma"],
+    },
+    Action {
+        id: "next-marker",
+        defaults: &["shift+period"],
+    },
     // Shift closes the gap the deletion leaves — the ripple delete every
     // other editor has, on the key they all use for it.
     // https://github.com/jub0t/Concat/issues/106
@@ -214,6 +228,9 @@ pub fn name(id: &str) -> String {
         "paste" => i18n::t("studio.paste"),
         "duplicate" => i18n::t("studio.duplicate"),
         "split" => i18n::t("studio.splitAtPlayhead"),
+        "add-marker" => i18n::t("markers.add"),
+        "prev-marker" => i18n::t("markers.previous"),
+        "next-marker" => i18n::t("markers.next"),
         "delete" => i18n::t("common.delete"),
         "ripple-delete" => i18n::t("shortcuts.rippleDelete"),
         "freeze" => i18n::t("timelinePane.freeze"),
